@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HPBD Kim Hoa - Cinematic Experience</title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=Montserrat:wght@300;600&display=swap');
+
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #020205; font-family: 'Montserrat', sans-serif; cursor: none; }
+    
+    #canvas { position: absolute; top: 0; left: 0; z-index: 1; filter: contrast(120%) brightness(110%); }
+
+    #ui-layer {
+        position: absolute; z-index: 10; text-align: center;
+        width: 100%; height: 100%; pointer-events: none;
+        display: flex; flex-direction: column; 
+        justify-content: flex-start; /* Chuyển lên trên */
+        align-items: center;
+        padding-top: 5vh; 
+        background: radial-gradient(circle at 50% 20%, rgba(0,0,0,0.6) 0%, transparent 70%); /* Lớp phủ tối hỗ trợ chữ */
+    }
+
+    .cinematic-text {
+        font-family: 'Playfair Display', serif; 
+        color: #fff; /* Chữ trắng sáng */
+        text-shadow: 2px 2px 10px rgba(0,0,0,0.8); /* Thêm đổ bóng để tách biệt khỏi nền */
+        opacity: 0; filter: blur(20px); transform: translateY(50px) scale(0.8);
+        transition: all 2s cubic-bezier(0.22, 1, 0.36, 1);
+        margin: 10px 0;
+    }
+
+    .cinematic-text.show { opacity: 1; filter: blur(0); transform: translateY(0) scale(1); }
+
+    h1.cinematic-text {
+        font-size: 5rem; letter-spacing: 8px; font-weight: 700;
+        background: linear-gradient(180deg, #fff 0%, #ffdf73 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        margin-bottom: 20px;
+    }
+
+    p.cinematic-text { font-size: 1.4rem; font-weight: 400; color: #eee; }
+    p.cinematic-text.gold { color: #ffd700; font-weight: 600; font-size: 1.7rem; margin-top: 15px; text-shadow: 0 0 10px rgba(255,215,0,0.5); }
+
+    #guide-btn {
+        position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
+        z-index: 20; color: #ffd700; font-size: 0.9rem; letter-spacing: 6px;
+        padding: 15px 30px; border: 1px solid rgba(255, 215, 0, 0.5);
+        border-radius: 50px; background: rgba(0,0,0,0.7);
+        cursor: pointer; pointer-events: auto; backdrop-filter: blur(5px);
+    }
+</style>
+</head>
+<body>
+
+    <canvas id="canvas"></canvas>
+
+    <div id="ui-layer">
+        <h1 class="cinematic-text" id="t0">KIM HOA</h1>
+        <p class="cinematic-text" id="t1">Chúc mừng tuổi mới thật xinh đẹp,</p>
+        <p class="cinematic-text" id="t2">Tiền nhiều như lá,</p>
+        <p class="cinematic-text" id="t3">Người yêu nhiều như sao,</p>
+        <p class="cinematic-text gold" id="t4">Và sớm trở thành đại gia bao cả thế giới. ✨</p>
+    </div>
+
+    <button id="guide-btn" onclick="initMovie()">ĐẠO DIỄN: CHẠM ĐỂ BẮT ĐẦU</button>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    let width, height;
+    
+    let bokehParticles = [];
+    let fireParticles = [];
+    let fireworks = [];
+    let characters = [];
+    
+    let isBlownOut = false;
+    let audioContext, analyser, dataArray;
+    let blowIntensity = 0;
+    let time = 0;
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        initBokeh();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Hệ thống tạo âm thanh Hộp Nhạc Pha Lê (Không cần mp3)
+    function playCinematicMusicBox() {
+        if (!audioContext) return;
+        
+        // Tạo hiệu ứng vang (Cinematic Echo/Reverb)
+        const delay = audioContext.createDelay();
+        delay.delayTime.value = 0.5; 
+        const feedback = audioContext.createGain();
+        feedback.gain.value = 0.35; 
+        delay.connect(feedback);
+        feedback.connect(delay);
+        
+        const masterGain = audioContext.createGain();
+        masterGain.gain.value = 0.7; // Âm lượng tổng
+        masterGain.connect(audioContext.destination);
+        delay.connect(masterGain);
+        
+        // Giai điệu Happy Birthday (Note và Trường độ)
+        const notes = [
+            {f: 261.6, d: 0.5}, {f: 261.6, d: 0.5}, {f: 293.7, d: 1}, {f: 261.6, d: 1}, {f: 349.2, d: 1}, {f: 329.6, d: 2},
+            {f: 261.6, d: 0.5}, {f: 261.6, d: 0.5}, {f: 293.7, d: 1}, {f: 261.6, d: 1}, {f: 392.0, d: 1}, {f: 349.2, d: 2},
+            {f: 261.6, d: 0.5}, {f: 261.6, d: 0.5}, {f: 523.3, d: 1}, {f: 440.0, d: 1}, {f: 349.2, d: 1}, {f: 329.6, d: 1}, {f: 293.7, d: 2},
+            {f: 466.2, d: 0.5}, {f: 466.2, d: 0.5}, {f: 440.0, d: 1}, {f: 349.2, d: 1}, {f: 392.0, d: 1}, {f: 349.2, d: 2}
+        ];
+        
+        let startTime = audioContext.currentTime + 0.2;
+        const tempo = 0.6; // Tốc độ bài nhạc
+        
+        notes.forEach(note => {
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.type = 'sine'; // Sóng Sine tạo âm thanh như pha lê/chuông
+            osc.frequency.value = note.f;
+            
+            // Envelope: Ngân vang và tắt dần mượt mà
+            gain.gain.setValueAtTime(0, startTime);
+            gain.gain.linearRampToValueAtTime(0.4, startTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, startTime + (note.d * tempo) - 0.05);
+            
+            osc.connect(gain);
+            gain.connect(masterGain);
+            gain.connect(delay); // Đưa vào bộ tạo tiếng vang
+            
+            osc.start(startTime);
+            osc.stop(startTime + (note.d * tempo));
+            startTime += note.d * tempo;
+        });
+    }
+
+    function initBokeh() {
+        bokehParticles = [];
+        for (let i = 0; i < 150; i++) {
+            bokehParticles.push({
+                x: Math.random() * width, y: Math.random() * height,
+                z: Math.random() * 3 + 1, size: Math.random() * 6 + 2,
+                a: Math.random() * Math.PI * 2,
+                color: Math.random() > 0.3 ? `rgba(255, 215, 0, ` : `rgba(255, 100, 150, `
+            });
+        }
+    }
+
+    class FireParticle {
+        constructor(x, y) { this.reset(x, y); }
+        reset(x, y) {
+            this.x = x + (Math.random() - 0.5) * 10; this.y = y;
+            this.size = Math.random() * 20 + 15;
+            this.vx = (Math.random() - 0.5) * 2; this.vy = Math.random() * -4 - 2;
+            this.life = Math.random() * 0.5 + 0.5;
+            this.color = `rgba(255, ${Math.floor(Math.random() * 100 + 100)}, 0, `;
+        }
+        update() {
+            this.x += this.vx + (blowIntensity * 8);
+            this.y += this.vy; this.size -= 0.8;
+            if (this.size <= 0) this.reset(width / 2, height / 2 + 150);
+        }
+        draw() {
+            if (this.size <= 0) return;
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fillStyle = this.color + (this.size / 40) + ')'; ctx.fill();
+        }
+    }
+    for (let i = 0; i < 250; i++) fireParticles.push(new FireParticle(width / 2, height / 2 + 150));
+
+    class FireworkParticle {
+        constructor(x, y, hue) {
+            this.x = x; this.y = y;
+            let angle = Math.random() * Math.PI * 2;
+            let speed = Math.random() * 18 + 5; 
+            this.vx = Math.cos(angle) * speed;
+            this.vy = Math.sin(angle) * speed;
+            this.friction = 0.96; this.gravity = 0.2; 
+            this.life = 1; this.decay = Math.random() * 0.015 + 0.005;
+            this.hue = hue; this.size = Math.random() * 4 + 1.5;
+        }
+        update() {
+            this.vx *= this.friction; this.vy *= this.friction; this.vy += this.gravity;
+            this.x += this.vx; this.y += this.vy; this.life -= this.decay;
+        }
+        draw() {
+            if(this.life <= 0) return;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fillStyle = `hsla(${this.hue}, 100%, 60%, ${this.life})`;
+            ctx.shadowBlur = 15; ctx.shadowColor = `hsla(${this.hue}, 100%, 50%, ${this.life})`;
+            ctx.fill(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
+        }
+    }
+
+    async function initMovie() {
+        document.getElementById('guide-btn').style.display = 'none';
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioContext.createAnalyser(); analyser.fftSize = 256;
+            const source = audioContext.createMediaStreamSource(stream);
+            source.connect(analyser); dataArray = new Uint8Array(analyser.frequencyBinCount);
+            
+            // Âm thanh nền chờ nhẹ nhàng
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.frequency.value = 440;
+            gain.gain.setValueAtTime(0, audioContext.currentTime);
+            gain.gain.linearRampToValueAtTime(0.02, audioContext.currentTime + 2);
+            osc.connect(gain); gain.connect(audioContext.destination);
+            osc.start();
+        } catch (e) { alert("Bạn cần cấp quyền Mic để hệ thống nhận diện tiếng thổi nhé!"); }
+    }
+
+    function triggerActionSequence() {
+        isBlownOut = true;
+        
+        // Kích hoạt âm thanh Hộp nhạc Pha lê
+        playCinematicMusicBox();
+
+        // Kịch bản pháo hoa
+        const explosionCoords = [
+            {x: 0.5, y: 0.4, delay: 0}, {x: 0.2, y: 0.3, delay: 400}, 
+            {x: 0.8, y: 0.2, delay: 800}, {x: 0.3, y: 0.5, delay: 1200},
+            {x: 0.7, y: 0.6, delay: 1600}, {x: 0.5, y: 0.2, delay: 2000}
+        ];
+
+        explosionCoords.forEach(coord => {
+            setTimeout(() => {
+                let hue = Math.random() * 360;
+                for(let i=0; i<150; i++) fireworks.push(new FireworkParticle(width * coord.x, height * coord.y, hue));
+            }, coord.delay);
+        });
+
+        // Kịch bản hiện chữ
+        setTimeout(() => document.getElementById('t0').classList.add('show'), 1000);
+        setTimeout(() => document.getElementById('t1').classList.add('show'), 2500);
+        setTimeout(() => document.getElementById('t2').classList.add('show'), 4000);
+        setTimeout(() => document.getElementById('t3').classList.add('show'), 5500);
+        setTimeout(() => document.getElementById('t4').classList.add('show'), 7000);
+
+        // Kịch bản linh vật
+        characters.push({ type: '🐻', x: width/2 - 150, y: height/2 + 200, floatY: 0, delay: 2000 });
+        characters.push({ type: '🐱', x: width/2 + 150, y: height/2 + 200, floatY: 0, delay: 2500 });
+        characters.push({ type: '🎈', x: width/2 - 250, y: height/2 + 150, floatY: 0, delay: 3000 });
+        characters.push({ type: '🎁', x: width/2 + 250, y: height/2 + 220, floatY: 0, delay: 3500 });
+    }
+
+    function drawPremiumCake(cx, cy) {
+        ctx.shadowBlur = 60; ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        let base = ctx.createLinearGradient(cx - 130, 0, cx + 130, 0);
+        base.addColorStop(0, '#e5b2ca'); base.addColorStop(0.5, '#f48fb1'); base.addColorStop(1, '#cd85a5');
+        ctx.fillStyle = base;
+        ctx.beginPath(); ctx.roundRect(cx - 140, cy + 20, 280, 120, 30); ctx.fill();
+        
+        ctx.shadowBlur = 20; ctx.shadowColor = 'rgba(0,0,0,0.3)';
+        ctx.fillStyle = '#fffcfd';
+        ctx.beginPath(); ctx.roundRect(cx - 150, cy - 80, 300, 130, [40, 40, 20, 20]); ctx.fill();
+        
+        for(let i = 0; i < 9; i++) {
+            ctx.beginPath(); ctx.arc(cx - 135 + i * 34, cy + 40, 25, 0, Math.PI*2); ctx.fill();
+        }
+
+        ctx.fillStyle = '#ff1744'; ctx.shadowColor = 'rgba(255,0,0,0.5)';
+        for(let i = -2; i <= 2; i++) {
+            ctx.beginPath(); ctx.arc(cx + i * 60, cy - 85, 18, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+
+        if (!isBlownOut) {
+            let candle = ctx.createLinearGradient(cx - 12, 0, cx + 12, 0);
+            candle.addColorStop(0, '#b8860b'); candle.addColorStop(0.5, '#ffd700'); candle.addColorStop(1, '#b8860b');
+            ctx.fillStyle = candle;
+            ctx.fillRect(cx - 10, cy - 100, 20, 90);
+            ctx.fillStyle = '#222'; ctx.fillRect(cx - 2, cy - 115, 4, 15);
+        }
+    }
+
+    function animate() {
+        time++;
+        ctx.fillStyle = 'rgba(2, 2, 5, 0.3)';
+        ctx.fillRect(0, 0, width, height);
+
+        let vignette = ctx.createRadialGradient(width/2, height/2, width/4, width/2, height/2, width);
+        vignette.addColorStop(0, 'rgba(0,0,0,0)'); vignette.addColorStop(1, 'rgba(0,0,0,0.9)');
+        ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
+
+        bokehParticles.forEach(p => {
+            p.y -= (Math.sin(time * 0.01 + p.a) + 1) * p.size * 0.1;
+            if (p.y < -50) p.y = height + 50;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.size / p.z, 0, Math.PI * 2);
+            ctx.fillStyle = p.color + `${0.1 / p.z})`; ctx.fill();
+        });
+
+        // Xử lý Mic - Ngưỡng thổi 80
+        if (analyser && !isBlownOut) {
+            analyser.getByteFrequencyData(dataArray);
+            let sum = 0; for(let i = 0; i < 20; i++) sum += dataArray[i];
+            let avg = sum / 20;
+            blowIntensity = Math.min(avg / 150, 1);
+            if (avg > 80) triggerActionSequence(); 
+        }
+
+        let cx = width / 2; let cy = height / 2 + 100;
+
+        if (!isBlownOut) {
+            ctx.globalCompositeOperation = 'screen';
+            let bloom = ctx.createRadialGradient(cx, cy - 120, 0, cx, cy - 120, 400 + blowIntensity * 200);
+            bloom.addColorStop(0, `rgba(255, 150, 50, ${0.2 + blowIntensity * 0.15})`);
+            bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = bloom; ctx.fillRect(0, 0, width, height);
+            
+            fireParticles.forEach(p => { p.update(); p.draw(); });
+            ctx.globalCompositeOperation = 'source-over';
+            
+            drawPremiumCake(cx, cy);
+        } else {
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                fireworks[i].update(); fireworks[i].draw();
+                if (fireworks[i].life <= 0) fireworks.splice(i, 1);
+            }
+            
+            drawPremiumCake(cx, cy);
+
+            characters.forEach(char => {
+                if(time * 16.6 > char.delay) {
+                    char.floatY = Math.sin(time * 0.05 + char.x) * 15;
+                    ctx.font = "80px Arial";
+                    ctx.shadowBlur = 40; ctx.shadowColor = 'rgba(255, 215, 0, 0.8)';
+                    ctx.fillText(char.type, char.x - 40, char.y + char.floatY);
+                    ctx.shadowBlur = 0;
+                }
+            });
+        }
+        requestAnimationFrame(animate);
+    }
+    animate();
+</script>
+</body>
+</html>
